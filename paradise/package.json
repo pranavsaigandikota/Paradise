@@ -5,10 +5,20 @@
   "description": "Touch-only navigation: Joy-Cons buzz to guide you to a target a chest-mounted phone camera finds.",
   "type": "module",
   "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "prestart": "vite build",
     "start": "node --env-file-if-exists=.env server.js"
   },
   "dependencies": {
     "@huggingface/transformers": "^3.8.1",
+    "joy-con-webhid": "^0.11.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "vite": "^8.4.4"
   }
 }

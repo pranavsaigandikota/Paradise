@@ -87,7 +87,7 @@ Full setup is in [Getting started](#4-getting-started).
 
 ```
  ┌──────────── chest iPhone (Safari) ────────────┐        ┌──── beacon phone ────┐
- │ eyes.html                                      │        │ beacon.html          │
+ │ /eyes                                          │        │ /beacon              │
  │  camera → YOLOv10s (in the browser, WebGPU)    │        │  GPS, once a second  │
  │  compass, tilt, GPS, speech → text             │        │  (stands in for the  │
  │  live video → the laptop (WebRTC)              │        │   car's location)    │
@@ -100,13 +100,13 @@ Full setup is in [Getting started](#4-getting-started).
  │   ├─ depth-worker.js      (own process): Depth Anything V2 + floor fit → obstacles   │
  │   ├─ clip-worker.js       (own process): CLIP + trained head, "is this a Waymo?"     │
  │   └─ ai.js / tts.js       (optional): Gemini, ElevenLabs                             │
- │ Chrome → http://localhost:8080/ → hands.html: every guidance decision + the display  │
+ │ Chrome → http://localhost:8080/ → Hands: every guidance decision + the display  │
  └───────────────────────────────────────┬──────────────────────────────────────────────┘
                                          │ Bluetooth (Chrome's WebHID)
                        Joy-Con (L) on the left wrist · Joy-Con (R) on the right wrist
 ```
 
-**The guidance controller lives in `hands.html`**, in the laptop's browser. It runs every 50 ms
+**The guidance controller lives in `HandsPage.jsx`**, in the laptop's browser. It runs every 50 ms
 (20 times a second). Each time, it combines the compass heading, GPS, the walking route, what the
 cameras see, and the obstacle estimates, and decides which wrist to buzz. The server relays messages
 and runs the models; Gemini never steers.
@@ -123,7 +123,7 @@ and runs the models; Gemini never steers.
 | CLIP ViT-B/32 (8-bit) + trained head | Mac, own process | Scores each car crop: is it a Waymo? |
 | Gemini (optional) | Google's API, called by the server | Reads voice commands, turns vague requests into an object ("something to drink" → water bottle), and checks arrival from a photo |
 | ElevenLabs (optional) | ElevenLabs' API, called by the server | Speaks short status sentences for onlookers; the browser's own voice is the fallback |
-| `hands.html` | Mac, Chrome | Every guidance decision, driving the Joy-Cons, the display |
+| `HandsPage.jsx` | Mac, Chrome | Every guidance decision, driving the Joy-Cons, the display |
 
 ---
 
@@ -171,19 +171,19 @@ conditions.
 | Chest iPhone | Rear camera, GPS, compass, microphone. iOS 16.4 or newer. Uses WebGPU where Safari has it, otherwise WebAssembly. Android Chrome should also work but wasn't tested. |
 | Chest mount or harness | Holds the phone **upright (portrait), rear camera facing forward**, centered on the chest, tilted down 10–20° so the floor ahead is in view. |
 | Beacon phone | Any phone with GPS and a browser. It plays the car. |
-| Internet for all three | The phone loads its model and runtime from CDNs; the laptop page loads the Joy-Con library; the tunnel runs through Cloudflare. Outdoors, an iPhone hotspot for the Mac works well. |
+| Internet for all three | The phone loads its model and runtime from CDNs; the tunnel runs through Cloudflare. Outdoors, an iPhone hotspot for the Mac works well. |
 | Optional | A power bank for the chest phone, and a second person as a spotter. |
 
 ### Software
 
 | Software | Version tested | Where | Notes |
 |---|---|---|---|
-| Node.js | 24.13.0 | Mac | Needs 22.9 or newer (`--env-file-if-exists`). |
+| Node.js | 24.13.0 | Mac | Use Node.js 22.12 or newer for Vite and the server. |
 | npm packages | `ws` 8.21.3; `@huggingface/transformers` 3.8.1 (brings `onnxruntime-node` 1.21.0 and `sharp` 0.34.5) | Mac | Installed by `npm install`. |
 | Google Chrome or Edge | Current | Mac | Needed for WebHID (the Joy-Cons). Safari and Firefox can't. |
 | cloudflared | 2026.9.3 | Mac | The https tunnel: `brew install cloudflared`. |
 | Safari | Current iOS | Phones | Nothing to install. |
-| Loaded by the pages | `joy-con-webhid` 0.11.0 (laptop); `onnxruntime-web` 1.22.0 and YOLOv10s (phone) | jsDelivr, Hugging Face | Cached by the browser after the first load. |
+| Loaded by the pages | `onnxruntime-web` 1.22.0 and YOLOv10s (phone) | jsDelivr, Hugging Face | Cached by the browser after the first load. |
 | Downloaded on first `npm start` | YOLOv8n (12 MB), Depth Anything V2 Small 8-bit (27 MB), CLIP ViT-B/32 8-bit (~155 MB), Grounding DINO tiny 8-bit (204 MB) | Mac, into `paradise/models/` | ~400 MB once, then loaded from disk. |
 
 No accounts or paid services are required. Two parts are optional and need API keys: **Gemini**
@@ -216,7 +216,7 @@ PARADISE_TOKEN=pick-a-key             # optional: keeps the same phone links acr
 
 - Optional in the same file: `GEMINI_MODEL` (default `gemini-3.5-flash-lite`),
   `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL`, `PORT` (default 8080).
-- `.env` is git-ignored, and only the server reads it. Never put a key in `public/`: those files are
+- `.env` is git-ignored, and only the server reads it. Never put a key in `static/`: those files are
   served to anyone with the tunnel address.
 
 ### 4.3 Start the server
@@ -240,6 +240,8 @@ object finder: ready
 The first start downloads ~400 MB of models; after that, each start takes a few seconds. The
 `k=…` in the phone links is the **link key**. It's new on every start unless `PARADISE_TOKEN` is set.
 Leave this terminal running.
+
+For frontend development, run `npm run dev` in a second terminal from `paradise/` and open the Vite URL it prints. Vite forwards WebSocket traffic to the running backend.
 
 ### 4.4 Pair the Joy-Cons (once)
 
@@ -304,12 +306,12 @@ Distances come from how big things look, which depends on the camera's focal len
 
 ### 4.9 Set up the beacon phone
 
-Open the beacon link (`https://<tunnel>/beacon?k=<key>`), tap **Start sharing location**, and place
-the phone in or on the car. Wait until accuracy is **±10 m** or better.
+Open the beacon link (`https://<tunnel>/beacon?k=<key>`), allow location access, and place
+the phone in or on the car. Wait until accuracy is **±10 m** or better. If you previously denied access, allow it in the browser and tap **Share location**.
 
 ### 4.10 Add your own places
 
-In `paradise/public/hands.html`, near the top of the script:
+Edit `PLACES` in `paradise/src/constants/guidance.js`:
 
 ```js
 const PLACES = [
@@ -320,12 +322,12 @@ const PLACES = [
 
 The order sets the button count: 1 press is always the car, the first place is 2 presses, the
 second is 3, and so on. The names are what the wearer says, so keep them short and distinct. Reload
-the laptop page after editing.
+the laptop page after rebuilding with `npm run build`.
 
 ### 4.11 Set your magnetic declination
 
 GPS bearings use true north; the iPhone compass uses magnetic north. Set the difference for your
-location in `hands.html` (east positive, west negative; look yours up with
+location in `paradise/src/constants/guidance.js` (east positive, west negative; look yours up with
 [NOAA's calculator](https://www.ngdc.noaa.gov/geomag/calculators/magcalc.shtml)):
 
 ```js
@@ -429,7 +431,7 @@ control** is pressed. The buzz legend (`/legend`) shows and plays each wrist sig
 
 ### 7.1 The guidance loop
 
-`guideTick()` in `hands.html` runs every 50 ms. The first rule that applies wins:
+`guideTick()` in `HandsPage.jsx` runs every 50 ms. The first rule that applies wins:
 
 1. **No mode:** nothing.
 2. **No signal:** no message from the chest phone, or no compass reading, for 1 s → quiet. Steering
@@ -508,7 +510,7 @@ On rendered test scenes, a box 1.4 m ahead was found at 1.27 m, and a clear floo
 ### 7.5 Walking routes
 
 A straight line to a destination would walk the wearer across streets and into buildings. So in
-both GPS modes, `hands.html` asks OpenStreetMap's public foot router
+both GPS modes, `HandsPage.jsx` asks OpenStreetMap's public foot router
 (`routing.openstreetmap.de/routed-foot`, OSRM) for a route over sidewalks, footpaths and crossings:
 
 - It steers toward a point **12 m further along the route**, or to **the next corner** (a bend over
@@ -547,7 +549,7 @@ every car count in the far stage too, for demos without a real Waymo, and the ri
 ### 7.8 Mode: find an object
 
 1. **What to look for.** The request is cleaned up ("Get me a water bottle, please." → `water
-   bottle`) and matched to one of YOLOv8n's 80 types (`THINGS` in `hands.html`: "water" and
+   bottle`) and matched to one of YOLOv8n's 80 types (`THINGS` in `src/constants/guidance.js`: "water" and
    "bottle" → bottle, "phone" → cell phone, "desk" → dining table…). A vague request ("something to
    drink") is sent to Gemini to name an object first. Something that isn't one of the 80 types
    ("keys") is refused: `CAN'T FIND`.
@@ -594,7 +596,7 @@ says it.
 
 ### 7.11 The server
 
-- **Pages:** serves only `.html`, `.js` and `.css` files from `public/`, never cached. The models and
+- **Pages:** serves built frontend files from `dist/` without browser caching. The models and
   server code are never served.
 - **Link key:** any page that isn't the laptop's own must bring this run's key, or its WebSocket is
   closed (code 4401). The key is compared in constant time.
@@ -635,7 +637,7 @@ isn't answered in time.
 
 ## 8. Tuning and customizing
 
-Everything is in `public/hands.html` unless noted. For page files, edit and reload; for server files,
+Guidance settings are in `src/constants/guidance.js` and `src/pages/HandsPage.jsx` unless noted. For React files, rebuild and reload. For server files,
 restart `npm start`.
 
 | Setting | Default | What it does |
@@ -701,9 +703,9 @@ These parts are implemented in the code but disabled in the current build:
 
 | Feature | Where | Status |
 |---|---|---|
-| **Steering the hand onto the object** (MediaPipe hand tracking on the phone; left, right, high-pitched "up" and low-pitched "down" buzzes, then a "touch" buzz) | `reachTick()` in `hands.html` | Off: `REACH = false`. Arrival is the end of guidance. |
-| **Extra buzz patterns:** obstacle stop (3 sharp pulses), searching, found it, choice echo (N pulses), heard you, stopped | `SILENT` in `hands.html` | Silenced to keep the vocabulary to four signals. Stops, lost signal, confirmations, and "didn't understand" currently all feel like silence. |
-| **Door-handle finder** (Grounding DINO tiny, open-vocabulary detection) | `object-finder.js`, `onFound()` in `hands.html` | Loads at startup, but the current car flow hands over to the close-range search at 25 m, before the handle search (within 4 m) can start. |
+| **Steering the hand onto the object** (MediaPipe hand tracking on the phone; left, right, high-pitched "up" and low-pitched "down" buzzes, then a "touch" buzz) | `reachTick()` in `HandsPage.jsx` | Off: `REACH = false`. Arrival is the end of guidance. |
+| **Extra buzz patterns:** obstacle stop (3 sharp pulses), searching, found it, choice echo (N pulses), heard you, stopped | `SILENT` in `src/constants/guidance.js` | Silenced to keep the vocabulary to four signals. Stops, lost signal, confirmations, and "didn't understand" currently all feel like silence. |
+| **Door-handle finder** (Grounding DINO tiny, open-vocabulary detection) | `object-finder.js`, `onFound()` in `HandsPage.jsx` | Loads at startup, but the current car flow hands over to the close-range search at 25 m, before the handle search (within 4 m) can start. |
 | **CLIP second opinion** on open-vocabulary boxes | `check` job in `clip-worker.js` | Only used together with the door-handle finder. |
 
 ---
@@ -818,7 +820,7 @@ These parts are implemented in the code but disabled in the current build:
 ```
 README.md                          this file
 paradise/
-├── package.json                   npm start → node server.js (with .env)
+├── package.json                   npm start → build the React app and run server.js (with .env)
 ├── server.js                      web server, WebSocket relay (link key, allowlist), model jobs, status line
 ├── ai.js                          Gemini: voice commands, vague requests, arrival checks, with budgets
 ├── tts.js                         ElevenLabs narration, cached
@@ -828,13 +830,15 @@ paradise/
 ├── object-finder.js / -worker.js  Grounding DINO tiny (door-handle finder; currently unused)
 ├── waymo-head.json                trained classifier weights (512 means, 512 spreads, 512 weights, 1 bias)
 ├── models/                        downloaded models (git-ignored)
-├── public/                        the pages
-│   ├── hands.html                 laptop: Joy-Cons, choosing, voice, all guidance, the display
-│   ├── eyes.html                  chest phone: camera + YOLOv10s, compass, tilt, GPS, voice, WebRTC video
-│   ├── yolo-worker.js             YOLOv10s in a web worker (WebGPU or WebAssembly)
-│   ├── beacon.html                beacon phone: shares its GPS location
-│   ├── legend.html                the buzz legend (/legend)
-│   └── paradise.css, dashboard.css, appearance.js   the look (light and dark)
+├── index.html, vite.config.js     React entry document and Vite configuration
+├── src/
+│   ├── main.jsx                   selects a React page by URL
+│   ├── pages/                     Hands (/), Eyes (/eyes), Beacon (/beacon), Legend (/legend)
+│   ├── constants/guidance.js      saved places and guidance constants
+│   ├── hooks/                     Joy-Cons, WebSocket, appearance, wake lock
+│   └── styles/                    shared and page-specific styles
+├── static/yolo-worker.js         YOLOv10s in a web worker (WebGPU or WebAssembly)
+├── dist/                          built frontend (git-ignored)
 └── training/                      Waymo classifier pipeline (see training/README.md)
     ├── collect.mjs, download.mjs  1–2. Openly licensed photos
     ├── crop.mjs, sheet.mjs        3. YOLO crops; contact sheets to check them by eye

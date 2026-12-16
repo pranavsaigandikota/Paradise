@@ -2,5 +2,6 @@ node_modules/
 paradise/tools/
 paradise/models/
 paradise/training/data/
+paradise/dist/
 .env
 paradise/certs/

@@ -1,4 +1,4 @@
-// Paradise server: serves the pages in public/, relays WebSocket messages between them
+// Paradise server: serves the built pages in dist/, relays WebSocket messages between them
 // (phone "eyes" page → laptop "hands" page), recognizes Waymos in car crops (clip.js), finds a
 // Waymo's door handle in camera frames (object-finder.js), finds the thing being looked for in
 // find mode (detector.js: YOLOv8n, as Lumen does), and obstacles in camera frames (depth.js). It
@@ -7,14 +7,14 @@
 //
 //   npm install
 //   npm start
-//   laptop: http://localhost:8080/                  (hands.html)
+//   laptop: http://localhost:8080/                  (Hands)
 //   phone:  https://<tunnel address>/eyes?k=<key>   (the camera needs https; npm start prints the
 //                                                    link with its key; see ../README.md)
 
 import http from "node:http";
 import { randomInt, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { extname, join, normalize, sep } from "node:path";
+import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { finder, findObjects } from "./object-finder.js";
@@ -36,12 +36,18 @@ const tokenOk = (k) => { // compared in constant time, so the key can't be guess
   const a = Buffer.from(String(k ?? "")), b = Buffer.from(TOKEN);
   return a.length === b.length && timingSafeEqual(a, b);
 };
-const ROOT = fileURLToPath(new URL("./public/", import.meta.url));
+const ROOT = fileURLToPath(new URL("./dist/", import.meta.url));
 const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".wasm": "application/wasm",
+  ".woff2": "font/woff2",
 };
+const SPA_ROUTES = new Set(["", "hands", "eyes", "beacon", "legend"]);
 
 const server = http.createServer(async (req, res) => {
   // The tunnel makes this reachable from outside: a malformed address (bad %-escapes) gets a
@@ -51,9 +57,11 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(400).end("Bad request");
     return;
   }
-  // "/" is the laptop page; an address without an extension is that page ("/legend" → legend.html).
-  const file = join(ROOT, path === sep ? "hands.html" : extname(path) ? path : `${path}.html`);
-  // Only serve page files inside public/ (the tunnel makes this reachable from outside).
+  const requested = path.replace(/^[/\\]+/, "");
+  const route = requested.toLowerCase().replace(/[/\\]+$/, "").replace(/\.html$/, "");
+  const rel = SPA_ROUTES.has(route) ? "index.html" : requested;
+  const file = join(ROOT, rel);
+  // Only serve built files inside dist/ (the tunnel makes this reachable from outside).
   if (!file.startsWith(ROOT) || !TYPES[extname(file)]) {
     res.writeHead(404).end("Not found");
     return;
